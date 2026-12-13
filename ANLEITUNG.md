@@ -9,12 +9,14 @@ Die App zeigt Fahrdaten und Umgebungsdaten auf vier Bildschirmen. Zwischen ihnen
 | **Umgebung** | Wetter am aktuellen Ort, Wind mit Gegen-/Rücken-/Seitenwind passend zur Fahrtrichtung, Regenwahrscheinlichkeit, Sonnenuntergang, UV, Luftqualität, Pollen, Warnhinweise |
 | **Verlauf** | gespeicherte Fahrten mit Summen; Einstellungen (Bildschirm wach halten, helles Design, Auto-Pause) |
 
+**Zwei Fahrräder:** Unter *Verlauf › Fahrrad* wählen Sie **Fybron 5** oder **Kathmandu**. Die Wahl steht oben neben „Fahrt“. Jede Fahrt wird mit ihrem Fahrrad gespeichert. Im Verlauf lassen sich die Fahrten nach Fahrrad filtern, auch die Summen. Ältere Fahrten zählen zum Fybron.
+
 Alle Daten bleiben auf dem iPhone. Die App braucht kein Konto und verursacht keine Kosten.
 
 ## Was die App nicht kann
 
 - **Keine Bosch-Daten:** Akkustand, Trittfrequenz, Fahrerleistung und Unterstützungsstufe liefert Bosch über die „Live Data Interface“ nur an Bluetooth-Zubehör. Auf dem iPhone kann eine Web-App das nicht empfangen. Das Tempo kommt deshalb vom GPS des iPhones.
-- **Kein Ersatz für die Bosch-App „eBike Flow“:** Für Software-Updates, eBike Lock, Diebstahlschutz und die Einstellungen am Kiox 300 brauchen Sie die eBike Flow App weiterhin.
+- **Kein Ersatz für die Bosch-App „eBike Flow“:** Für Software-Updates, eBike Lock, Diebstahlschutz und die Einstellungen am Display (Kiox 300 am Fybron, beim Kathmandu je nach Ausstattung) brauchen Sie die eBike Flow App weiterhin. Beide Fahrräder lassen sich dort im selben Konto anlegen.
 
 ## Installation (einmalig, ca. 10 Minuten)
 

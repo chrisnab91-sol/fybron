@@ -50,7 +50,7 @@ nav button.on{color:var(--acc2)}
 
 <!-- ============ FAHRT ============ -->
 <section class="view on" id="v-ride">
-  <div class="top"><h1>Fahrt</h1><div class="chip"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS aus</span></div></div>
+  <div class="top"><h1>Fahrt <span id="bikeName" style="color:var(--mut);font-weight:600"></span></h1><div class="chip"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS aus</span></div></div>
   <div class="card big">
     <div class="v" id="spd">0</div><div class="u">km/h · GPS</div>
   </div>
@@ -135,9 +135,13 @@ nav button.on{color:var(--acc2)}
 .set{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}
 .set:last-child{border:0}
 .set input[type=checkbox]{width:26px;height:26px;accent-color:var(--acc)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:transparent;border-radius:12px;padding:8px 12px;font-size:14px;min-height:40px}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 </style>
 <section class="view" id="v-log">
   <div class="top"><h1>Verlauf</h1></div>
+  <div class="seg" id="logFilter" style="margin:0 2px 10px"></div>
   <div class="tot">
     <div class="card"><div class="k">Fahrten</div><div class="v" id="totN">0</div></div>
     <div class="card"><div class="k">Gesamt</div><div class="v"><span id="totKm">0</span><small>km</small></div></div>
@@ -145,6 +149,7 @@ nav button.on{color:var(--acc2)}
   </div>
   <div class="card" id="trips"><div class="note">Noch keine gespeicherten Fahrten.</div></div>
   <div class="card">
+    <div class="set"><span>Fahrrad</span><div class="seg" id="bikeSel"></div></div>
     <label class="set">Bildschirm wach halten <input type="checkbox" id="optWake" checked></label>
     <label class="set">Helles Design (Sonne) <input type="checkbox" id="optDay"></label>
     <label class="set">Automatische Pause unter 2 km/h <input type="checkbox" id="optPause" checked></label>
@@ -168,7 +173,11 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-const opts = Object.assign({wake: true, day: false, pause: true}, store.get("opts", {}));
+const opts = Object.assign({wake: true, day: false, pause: true, bike: "fybron"}, store.get("opts", {}));
+// Fahrräder: ältere Fahrten ohne Angabe gehören zum Fybron
+const BIKES = {fybron: "Fybron 5", kathmandu: "Kathmandu"};
+const bikeOf = x => BIKES[x.b] ? x.b : "fybron";
+let logF = "all";
 
 // ---------- Navigation zwischen Bildschirmen ----------
 const views = ["ride", "map", "env", "log"];
@@ -279,11 +288,12 @@ function renderRide() {
   $("mSpd").textContent = Math.round(spdNow);
   $("mDist").textContent = fmt(R.dist / 1000, 1);
   $("bStart").textContent = !R.running ? "Start" : (R.paused ? "Weiter" : "Pause");
+  $("bikeName").textContent = "· " + BIKES[R.running && R.bike ? R.bike : opts.bike];
 }
 
 $("bStart").addEventListener("click", () => {
   startGps(); wake(true);
-  if (!R.running) Object.assign(R, {running: true, paused: false, start: Date.now(), moving: 0, dist: 0, max: 0, gain: 0, last: null, altBase: null, gradeBuf: []});
+  if (!R.running) Object.assign(R, {running: true, paused: false, start: Date.now(), moving: 0, dist: 0, max: 0, gain: 0, last: null, altBase: null, gradeBuf: [], bike: opts.bike});
   else R.paused = !R.paused;
   if (!R.paused) R.last = null;
   renderRide(); saveLive();
@@ -292,14 +302,14 @@ $("bStop").addEventListener("click", () => {
   if (!R.running) return;
   if (R.dist > 50) {
     const trips = store.get("trips", []);
-    trips.unshift({t: R.start, s: Math.round(R.moving), d: Math.round(R.dist), max: +R.max.toFixed(1), up: Math.round(R.gain)});
+    trips.unshift({t: R.start, s: Math.round(R.moving), d: Math.round(R.dist), max: +R.max.toFixed(1), up: Math.round(R.gain), b: R.bike || opts.bike});
     store.set("trips", trips.slice(0, 300));
   }
   R.running = false; R.paused = false; store.set("live", null); renderRide();
   show("log");
 });
 // laufende Fahrt überlebt Neuladen der App
-function saveLive() { if (R.running) store.set("live", {start: R.start, moving: R.moving, dist: R.dist, max: R.max, gain: R.gain, paused: R.paused}); }
+function saveLive() { if (R.running) store.set("live", {start: R.start, moving: R.moving, dist: R.dist, max: R.max, gain: R.gain, paused: R.paused, bike: R.bike}); }
 setInterval(saveLive, 10000);
 const live = store.get("live", null);
 if (live) { Object.assign(R, live, {running: true, last: null, altBase: null, gradeBuf: []}); startGps(); }
@@ -436,14 +446,17 @@ function renderEnv() {
 
 // ---------- Verlauf & Einstellungen ----------
 function renderLog() {
-  const t = store.get("trips", []);
+  const all = store.get("trips", []);
+  const t = logF === "all" ? all : all.filter(x => bikeOf(x) === logF);
+  $("logFilter").innerHTML = [["all", "Alle"], ...Object.entries(BIKES)].map(([k, n]) => `<button data-f="${k}" class="${k === logF ? "on" : ""}">${n}</button>`).join("");
+  $("logFilter").querySelectorAll("button").forEach(b => b.onclick = () => { logF = b.dataset.f; renderLog(); });
   $("totN").textContent = t.length;
   $("totKm").textContent = Math.round(t.reduce((s, x) => s + x.d, 0) / 1000);
   $("totUp").textContent = t.reduce((s, x) => s + x.up, 0);
   $("trips").innerHTML = t.length ? t.slice(0, 60).map(x => {
     const d = new Date(x.t);
     return `<div class="trip"><b>${fmt(x.d / 1000, 1)} km</b><b style="text-align:right">${hm(x.s)}</b>
-      <span>${d.toLocaleDateString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit"})}, ${d.toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"})}</span>
+      <span>${d.toLocaleDateString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit"})}, ${d.toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"})} · ${BIKES[bikeOf(x)]}</span>
       <span style="text-align:right">Ø ${x.s ? fmt(x.d / x.s * 3.6) : "–"} · max ${fmt(x.max)} km/h · ↑ ${x.up} m</span></div>`;
   }).join("") : '<div class="note">Noch keine gespeicherten Fahrten.</div>';
 }
@@ -452,7 +465,13 @@ $("bClear").addEventListener("click", e => {
   if (!clearArmed) { clearArmed = true; e.target.textContent = "Wirklich?"; setTimeout(() => { clearArmed = false; e.target.textContent = "Löschen"; }, 3000); return; }
   store.set("trips", []); clearArmed = false; e.target.textContent = "Löschen"; renderLog();
 });
-function applyOpts() { document.documentElement.classList.toggle("day", !!opts.day); store.set("opts", opts); }
+function applyOpts() {
+  document.documentElement.classList.toggle("day", !!opts.day); store.set("opts", opts);
+  const cur = R.running && R.bike ? R.bike : opts.bike;
+  $("bikeName").textContent = "· " + BIKES[cur];
+  $("bikeSel").innerHTML = Object.entries(BIKES).map(([k, n]) => `<button data-k="${k}" class="${k === opts.bike ? "on" : ""}">${n}</button>`).join("");
+  $("bikeSel").querySelectorAll("button").forEach(b => b.onclick = () => { opts.bike = b.dataset.k; applyOpts(); });
+}
 $("optWake").checked = opts.wake; $("optDay").checked = opts.day; $("optPause").checked = opts.pause;
 $("optWake").onchange = e => { opts.wake = e.target.checked; applyOpts(); wake(e.target.checked && R.running); };
 $("optDay").onchange = e => { opts.day = e.target.checked; applyOpts(); };
