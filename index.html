@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fybron">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Fybron Ride</title>
+<style>
+:root{--bg:#0b0b0c;--card:#17171a;--line:#2a2a2f;--ink:#f4f4f5;--mut:#9a9aa3;--acc:#e0301e;--acc2:#ff8a3d;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}
+:root.day{--bg:#f4f4f5;--card:#fff;--line:#e4e4e7;--ink:#111113;--mut:#5f5f68;--acc:#c8200f;--acc2:#d9620e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;
+ padding:env(safe-area-inset-top) 0 0;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit;color:inherit}
+.view{position:absolute;inset:calc(env(safe-area-inset-top) + 0px) 0 calc(64px + env(safe-area-inset-bottom)) 0;overflow-y:auto;padding:10px 12px 16px;display:none}
+.view.on{display:block}
+.top{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 10px;gap:8px}
+.top h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
+.chip{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut);display:inline-block}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.card{background:var(--card);border-radius:18px;padding:12px 14px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.k{font-size:12px;color:var(--mut);text-transform:none}
+.v{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1}
+.v small{font-size:14px;color:var(--mut);font-weight:500;margin-left:3px}
+.big{text-align:center;padding:14px 10px 8px}
+.big .v{font-size:min(30vw,150px);line-height:.95;font-weight:700}
+.big .u{font-size:18px;color:var(--mut)}
+.btns{display:flex;gap:10px;margin-top:4px}
+.b{flex:1;min-height:52px;border:none;border-radius:16px;background:var(--line);font-weight:650;font-size:17px}
+.b.p{background:var(--acc);color:#fff}
+.b:active{opacity:.7}
+.note{font-size:13px;color:var(--mut);margin:6px 2px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:none;background:none;padding:8px 0 6px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--acc2)}
+</style>
+</head>
+<body>
+
+<!-- ============ FAHRT ============ -->
+<section class="view on" id="v-ride">
+  <div class="top"><h1>Fahrt</h1><div class="chip"><span class="dot" id="gpsDot"></span><span id="gpsTxt">GPS aus</span></div></div>
+  <div class="card big">
+    <div class="v" id="spd">0</div><div class="u">km/h · GPS</div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="k">Fahrzeit</div><div class="v" id="tRide">0:00</div></div>
+    <div class="card"><div class="k">Strecke</div><div class="v"><span id="dist">0,0</span><small>km</small></div></div>
+    <div class="card"><div class="k">Ø Tempo</div><div class="v"><span id="avg">–</span><small>km/h</small></div></div>
+    <div class="card"><div class="k">Max</div><div class="v"><span id="max">–</span><small>km/h</small></div></div>
+    <div class="card"><div class="k">Höhe</div><div class="v"><span id="alt">–</span><small>m</small></div></div>
+    <div class="card"><div class="k">Anstieg</div><div class="v"><span id="gain">0</span><small>m</small></div></div>
+    <div class="card"><div class="k">Steigung</div><div class="v"><span id="grade">–</span><small>%</small></div></div>
+    <div class="card"><div class="k">Richtung</div><div class="v" id="head">–</div></div>
+  </div>
+  <div class="btns"><button class="b p" id="bStart">Start</button><button class="b" id="bStop">Beenden</button></div>
+  <p class="note" id="rideNote">Tempo, Strecke und Höhe misst das iPhone per GPS. Akku, Trittfrequenz und Fahrerleistung sendet Bosch nur an Android-Geräte und Bosch-Zubehör.</p>
+</section>
+
+<!-- ============ KARTE ============ -->
+<style>
+#mapBox{position:relative;border-radius:18px;overflow:hidden;background:var(--line);aspect-ratio:4/3;max-height:46vh;width:100%}
+#mapBox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#mapBox .ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:14px;text-align:center;padding:20px}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.mini .card{margin:0;padding:8px 10px}.mini .v{font-size:24px}
+.field{display:flex;gap:8px}
+.field input{flex:1;min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:17px;-webkit-user-select:text;user-select:text}
+.dest{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.dest button{border:1px solid var(--line);background:transparent;border-radius:12px;padding:8px 12px;font-size:14px;min-height:40px}
+</style>
+<section class="view" id="v-map">
+  <div class="top"><h1>Karte</h1><div class="chip" id="mapPlace">–</div></div>
+  <div id="mapBox"><div class="ph" id="mapPh">Die Karte erscheint, sobald das GPS deinen Standort kennt.<br>Tippe auf „Start“ oder „Standort“.</div></div>
+  <div class="mini">
+    <div class="card"><div class="k">Tempo</div><div class="v"><span id="mSpd">0</span><small>km/h</small></div></div>
+    <div class="card"><div class="k">Strecke</div><div class="v"><span id="mDist">0,0</span><small>km</small></div></div>
+    <div class="card"><div class="k">Wind</div><div class="v" id="mWind">–</div></div>
+  </div>
+  <form class="field" id="destForm"><input id="destIn" placeholder="Ziel, z. B. Rathaus Solingen" enterkeyhint="go" autocomplete="off"><button class="b p" style="flex:none;padding:0 18px">Route</button></form>
+  <div class="dest" id="recent"></div>
+  <div class="btns" style="margin-top:10px">
+    <button class="b" id="bLoc">Standort</button>
+    <button class="b p" id="bNav">Navigation in Google Maps</button>
+  </div>
+  <p class="note"><a id="mapLink" href="https://www.google.com/maps" style="color:var(--acc2)">Karte groß in Google Maps öffnen</a><br>Das kleine Fenster zeigt Google Maps mit Fahrrad-Route. „Navigation“ öffnet die Google-Maps-App mit Sprachansagen. Zurück zur Fahrrad-App geht es oben links über „◀ Fybron“.</p>
+</section>
+
+<!-- ============ UMGEBUNG ============ -->
+<style>
+.wx{display:flex;align-items:center;gap:14px}
+.wx .t{font-size:64px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.wx .d{font-size:15px;color:var(--mut)}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc2)}
+.hours{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center;margin-top:8px}
+.hours div{font-size:13px;color:var(--mut)}.hours b{display:block;font-size:17px;color:var(--ink)}
+.arrow{display:inline-block;transition:transform .4s}
+.alert{background:#3b1d0b;color:#ffd7b5;border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+:root.day .alert{background:#fff1e6;color:#7a2e00}
+</style>
+<section class="view" id="v-env">
+  <div class="top"><h1>Umgebung</h1><div class="chip" id="envTime">–</div></div>
+  <div id="envAlerts"></div>
+  <div class="card"><div class="wx"><div class="t" id="wT">–</div><div><div style="font-size:18px;font-weight:600" id="wDesc">Wetter wird geladen …</div><div class="d" id="wFeel"></div><div class="d" id="wPlace"></div></div></div></div>
+  <div class="grid">
+    <div class="card"><div class="k">Wind</div><div class="v"><span class="arrow" id="wArrow">↓</span> <span id="wWind">–</span><small>km/h</small></div><div class="k" id="wRel">–</div></div>
+    <div class="card"><div class="k">Böen</div><div class="v"><span id="wGust">–</span><small>km/h</small></div></div>
+    <div class="card"><div class="k">Regen nächste 3 h</div><div class="v"><span id="wRain">–</span><small>%</small></div><div class="bar"><i id="wRainBar" style="width:0"></i></div></div>
+    <div class="card"><div class="k">Luftfeuchte</div><div class="v"><span id="wHum">–</span><small>%</small></div></div>
+    <div class="card"><div class="k">Sonnenuntergang</div><div class="v" id="wSet">–</div><div class="k" id="wSetIn"></div></div>
+    <div class="card"><div class="k">UV-Index heute</div><div class="v" id="wUv">–</div></div>
+    <div class="card"><div class="k">Luftqualität</div><div class="v" id="aqi">–</div><div class="k" id="aqiTxt"></div></div>
+    <div class="card"><div class="k">Pollen</div><div class="v" style="font-size:20px" id="pollen">–</div></div>
+  </div>
+  <div class="card"><div class="k">Nächste Stunden</div><div class="hours" id="hours"></div></div>
+  <p class="note">Wetter und Luft: Open-Meteo, Ort: BigDataCloud. Wird alle 10 Minuten oder nach 2 km neu geladen.</p>
+</section>
+
+<!-- ============ VERLAUF ============ -->
+<style>
+.trip{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.trip:last-child{border:0}.trip b{font-size:17px}.trip span{font-size:13px;color:var(--mut)}
+.tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.set{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}
+.set:last-child{border:0}
+.set input[type=checkbox]{width:26px;height:26px;accent-color:var(--acc)}
+</style>
+<section class="view" id="v-log">
+  <div class="top"><h1>Verlauf</h1></div>
+  <div class="tot">
+    <div class="card"><div class="k">Fahrten</div><div class="v" id="totN">0</div></div>
+    <div class="card"><div class="k">Gesamt</div><div class="v"><span id="totKm">0</span><small>km</small></div></div>
+    <div class="card"><div class="k">Anstieg</div><div class="v"><span id="totUp">0</span><small>m</small></div></div>
+  </div>
+  <div class="card" id="trips"><div class="note">Noch keine gespeicherten Fahrten.</div></div>
+  <div class="card">
+    <label class="set">Bildschirm wach halten <input type="checkbox" id="optWake" checked></label>
+    <label class="set">Helles Design (Sonne) <input type="checkbox" id="optDay"></label>
+    <label class="set">Automatische Pause unter 2 km/h <input type="checkbox" id="optPause" checked></label>
+    <div class="set"><span>Alle Fahrten löschen</span><button class="b" style="flex:none;min-height:40px;padding:0 14px" id="bClear">Löschen</button></div>
+  </div>
+  <p class="note">Alle Daten bleiben nur auf diesem iPhone.</p>
+</section>
+
+<nav>
+  <button data-v="ride" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M5.5 17 9 9h6l3.5 8M9 9l3 8h-.5M14 6h3"/></svg>Fahrt</button>
+  <button data-v="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karte</button>
+  <button data-v="env"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 1 1 17 18H7z"/></svg>Umgebung</button>
+  <button data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Verlauf</button>
+</nav>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v == null || isNaN(v) ? "–" : v.toFixed(d).replace(".", ",");
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const opts = Object.assign({wake: true, day: false, pause: true}, store.get("opts", {}));
+
+// ---------- Navigation zwischen Bildschirmen ----------
+const views = ["ride", "map", "env", "log"];
+function show(v) {
+  if (!views.includes(v)) v = "ride";
+  document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  if (v === "map") updateMap(true);
+  if (v === "env") loadEnv(false);
+  if (v === "log") renderLog();
+  try { history.replaceState(null, "", "#" + v); } catch (e) {}
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.v)));
+// Wischen links/rechts
+let sx = null, sy = null;
+document.addEventListener("touchstart", e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, {passive: true});
+document.addEventListener("touchend", e => {
+  if (sx == null || e.target.closest("#mapBox,input")) return;
+  const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) {
+    const cur = views.indexOf(document.querySelector(".view.on").id.slice(2));
+    show(views[Math.max(0, Math.min(views.length - 1, cur + (dx < 0 ? 1 : -1)))]);
+  }
+}, {passive: true});
+
+// ---------- Fahrtaufzeichnung ----------
+const R = {running: false, paused: false, start: 0, moving: 0, lastT: 0, dist: 0, max: 0, gain: 0, last: null, altBase: null, gradeBuf: []};
+let pos = null, watchId = null, heading = null, spdNow = 0, headRef = null;
+
+function hav(a, b) {
+  const r = 6371000, p = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * p, dLon = (b.lon - a.lon) * p;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * p) * Math.cos(b.lat * p) * Math.sin(dLon / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(h));
+}
+function bearing(a, b) {
+  const p = Math.PI / 180, y = Math.sin((b.lon - a.lon) * p) * Math.cos(b.lat * p);
+  const x = Math.cos(a.lat * p) * Math.sin(b.lat * p) - Math.sin(a.lat * p) * Math.cos(b.lat * p) * Math.cos((b.lon - a.lon) * p);
+  return (Math.atan2(y, x) / p + 360) % 360;
+}
+const DIRS = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
+const dirName = d => d == null ? "–" : DIRS[Math.round(d / 45) % 8];
+
+function startGps() {
+  if (watchId != null) return;
+  if (!("geolocation" in navigator)) { setGps("bad", "kein GPS"); return; }
+  setGps("warn", "suche …");
+  watchId = navigator.geolocation.watchPosition(onPos, err => {
+    setGps("bad", err.code === 1 ? "nicht erlaubt" : "kein Signal");
+    if (err.code === 1) $("rideNote").textContent = "Standort ist nicht erlaubt. iPhone: Einstellungen › Datenschutz › Ortungsdienste › Safari-Websites › „Beim Verwenden“.";
+  }, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
+}
+function setGps(c, t) { $("gpsDot").className = "dot " + c; $("gpsTxt").textContent = t; }
+
+function onPos(p) {
+  const c = p.coords, now = p.timestamp || Date.now();
+  const pt = {lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, t: now};
+  setGps(c.accuracy < 20 ? "ok" : "warn", "± " + Math.round(c.accuracy) + " m");
+  let v = c.speed != null && c.speed >= 0 ? c.speed * 3.6 : null;
+  if (R.last && v == null) { const dt = (now - R.last.t) / 1000; if (dt > 0) v = hav(R.last, pt) / dt * 3.6; }
+  spdNow = v == null ? 0 : (v < 1.5 ? 0 : v);
+  if (c.heading != null && !isNaN(c.heading) && spdNow > 3) { heading = c.heading; headRef = pt; }
+  else if (!headRef) headRef = pt;
+  else if (hav(headRef, pt) > 15) { heading = bearing(headRef, pt); headRef = pt; }
+  pos = pt;
+
+  if (R.running && !R.paused && c.accuracy < 35) {
+    if (R.last) {
+      const d = hav(R.last, pt), dt = (now - R.last.t) / 1000;
+      const moving = !opts.pause || spdNow >= 2;
+      if (d > 2 && d < 300 && moving) {
+        R.dist += d;
+        if (dt > 0 && dt < 30) R.moving += dt;
+        if (spdNow > R.max && spdNow < 80) R.max = spdNow;
+        if (pt.alt != null) {
+          if (R.altBase == null) R.altBase = pt.alt;
+          const dh = pt.alt - R.altBase;
+          if (Math.abs(dh) >= 3) { if (dh > 0) R.gain += dh; R.altBase = pt.alt; }
+          R.gradeBuf.push({d, alt: pt.alt}); if (R.gradeBuf.length > 12) R.gradeBuf.shift();
+        }
+      }
+    }
+    R.last = pt;
+  } else if (!R.running) R.last = pt;
+  renderRide();
+  maybeEnv();
+}
+
+function grade() {
+  const b = R.gradeBuf; if (b.length < 4) return null;
+  const run = b.slice(1).reduce((s, x) => s + x.d, 0);
+  if (run < 40) return null;
+  return (b[b.length - 1].alt - b[0].alt) / run * 100;
+}
+const hm = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+
+function renderRide() {
+  $("spd").textContent = Math.round(spdNow);
+  $("tRide").textContent = hm(R.moving);
+  $("dist").textContent = fmt(R.dist / 1000, R.dist < 100000 ? 2 : 1);
+  $("avg").textContent = R.moving > 20 ? fmt(R.dist / R.moving * 3.6) : "–";
+  $("max").textContent = R.max ? fmt(R.max) : "–";
+  $("alt").textContent = pos && pos.alt != null ? Math.round(pos.alt) : "–";
+  $("gain").textContent = Math.round(R.gain);
+  const g = grade(); $("grade").textContent = g == null ? "–" : fmt(g, 0);
+  $("head").textContent = dirName(heading);
+  $("mSpd").textContent = Math.round(spdNow);
+  $("mDist").textContent = fmt(R.dist / 1000, 1);
+  $("bStart").textContent = !R.running ? "Start" : (R.paused ? "Weiter" : "Pause");
+}
+
+$("bStart").addEventListener("click", () => {
+  startGps(); wake(true);
+  if (!R.running) Object.assign(R, {running: true, paused: false, start: Date.now(), moving: 0, dist: 0, max: 0, gain: 0, last: null, altBase: null, gradeBuf: []});
+  else R.paused = !R.paused;
+  if (!R.paused) R.last = null;
+  renderRide(); saveLive();
+});
+$("bStop").addEventListener("click", () => {
+  if (!R.running) return;
+  if (R.dist > 50) {
+    const trips = store.get("trips", []);
+    trips.unshift({t: R.start, s: Math.round(R.moving), d: Math.round(R.dist), max: +R.max.toFixed(1), up: Math.round(R.gain)});
+    store.set("trips", trips.slice(0, 300));
+  }
+  R.running = false; R.paused = false; store.set("live", null); renderRide();
+  show("log");
+});
+// laufende Fahrt überlebt Neuladen der App
+function saveLive() { if (R.running) store.set("live", {start: R.start, moving: R.moving, dist: R.dist, max: R.max, gain: R.gain, paused: R.paused}); }
+setInterval(saveLive, 10000);
+const live = store.get("live", null);
+if (live) { Object.assign(R, live, {running: true, last: null, altBase: null, gradeBuf: []}); startGps(); }
+
+// Bildschirm wach halten
+let lock = null;
+async function wake(on) {
+  try {
+    if (on && opts.wake && "wakeLock" in navigator && !lock) { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => lock = null); }
+    if (!on && lock) { await lock.release(); lock = null; }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && R.running) wake(true); });
+
+// ---------- Karte (Google Maps im kleinen Fenster) ----------
+let dest = store.get("dest", ""), mapKey = "", mapAt = 0;
+function updateMap(force) {
+  const box = $("mapBox");
+  if (!pos && !dest) { if (!force) return; startGps(); return; }
+  let url, key;
+  if (dest && pos) {
+    url = `https://maps.google.com/maps?saddr=${pos.lat.toFixed(5)},${pos.lon.toFixed(5)}&daddr=${encodeURIComponent(dest)}&dirflg=b&hl=de&output=embed`;
+    key = "r" + dest + Math.round(pos.lat * 500) + Math.round(pos.lon * 500);
+  } else if (dest) {
+    url = `https://maps.google.com/maps?q=${encodeURIComponent(dest)}&hl=de&z=14&output=embed`; key = "d" + dest;
+  } else {
+    url = `https://maps.google.com/maps?q=${pos.lat.toFixed(5)},${pos.lon.toFixed(5)}&hl=de&z=16&output=embed`;
+    key = "p" + Math.round(pos.lat * 2000) + Math.round(pos.lon * 2000);
+  }
+  // nur neu laden, wenn sich etwas Wesentliches ändert (spart Daten, kein Flackern)
+  if (!force && (key === mapKey || Date.now() - mapAt < 20000)) return;
+  if (key === mapKey) return;
+  mapKey = key; mapAt = Date.now();
+  let f = box.querySelector("iframe");
+  if (!f) { box.innerHTML = ""; f = document.createElement("iframe"); f.loading = "lazy"; f.referrerPolicy = "no-referrer-when-downgrade"; f.title = "Google Maps"; box.appendChild(f); }
+  f.src = url;
+}
+setInterval(() => { if (document.querySelector("#v-map.on")) updateMap(false); }, 5000);
+
+function navUrl() {
+  const d = dest || (pos ? `${pos.lat},${pos.lon}` : "");
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(d)}&travelmode=bicycling&dir_action=navigate`;
+}
+function renderRecent() {
+  const r = store.get("recent", []);
+  $("recent").innerHTML = r.map((x, i) => `<button data-i="${i}">${x.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";")}</button>`).join("");
+  $("recent").querySelectorAll("button").forEach(b => b.onclick = () => setDest(r[+b.dataset.i]));
+}
+function setDest(d) {
+  dest = d.trim(); store.set("dest", dest); $("destIn").value = dest;
+  if (dest) { const r = store.get("recent", []).filter(x => x !== dest); r.unshift(dest); store.set("recent", r.slice(0, 6)); }
+  renderRecent(); mapKey = ""; updateMap(true);
+}
+$("destForm").addEventListener("submit", e => { e.preventDefault(); $("destIn").blur(); setDest($("destIn").value); });
+$("bLoc").addEventListener("click", () => { startGps(); dest = ""; store.set("dest", ""); $("destIn").value = ""; mapKey = ""; updateMap(true); });
+$("bNav").addEventListener("click", () => { location.href = navUrl(); });
+setInterval(() => { $("mapLink").href = dest ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest)}` : pos ? `https://www.google.com/maps/search/?api=1&query=${pos.lat},${pos.lon}` : "https://www.google.com/maps"; }, 3000);
+$("destIn").value = dest; renderRecent();
+
+// ---------- Umgebung: Wetter, Wind, Luft ----------
+const WMO = {0:"Klar",1:"Überwiegend klar",2:"Teils bewölkt",3:"Bedeckt",45:"Nebel",48:"Reifnebel",51:"Leichter Niesel",53:"Niesel",55:"Starker Niesel",56:"Gefrierender Niesel",57:"Gefrierender Niesel",61:"Leichter Regen",63:"Regen",65:"Starker Regen",66:"Gefrierender Regen",67:"Gefrierender Regen",71:"Leichter Schnee",73:"Schnee",75:"Starker Schnee",77:"Schneegriesel",80:"Regenschauer",81:"Regenschauer",82:"Heftige Schauer",85:"Schneeschauer",86:"Schneeschauer",95:"Gewitter",96:"Gewitter mit Hagel",99:"Gewitter mit Hagel"};
+let env = store.get("env", null), envPos = null, envAt = 0, envBusy = false;
+
+function maybeEnv() {
+  if (!pos) return;
+  if (!envPos || hav(envPos, pos) > 2000 || Date.now() - envAt > 600000) loadEnv(true);
+}
+async function loadEnv(force) {
+  if (!pos) { startGps(); renderEnv(); return; }
+  if (envBusy || (!force && Date.now() - envAt < 600000)) { renderEnv(); return; }
+  envBusy = true;
+  const la = pos.lat.toFixed(4), lo = pos.lon.toFixed(4);
+  try {
+    const w = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&hourly=temperature_2m,precipitation_probability,weather_code&daily=sunrise,sunset,uv_index_max&timezone=auto&forecast_days=2&wind_speed_unit=kmh`).then(r => r.json());
+    let a = null, place = null;
+    try { a = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=european_aqi,pm2_5,birch_pollen,grass_pollen,alder_pollen,ragweed_pollen&timezone=auto`).then(r => r.json()); } catch (e) {}
+    try { place = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${la}&longitude=${lo}&localityLanguage=de`).then(r => r.json()); } catch (e) {}
+    env = {w, a, place: place ? (place.locality || place.city || "") : "", at: Date.now()};
+    store.set("env", env); envPos = {...pos}; envAt = Date.now();
+  } catch (e) { $("wDesc").textContent = "Wetter nicht erreichbar (offline?)"; }
+  envBusy = false; renderEnv();
+}
+function renderEnv() {
+  if (!env || !env.w || !env.w.current) return;
+  const w = env.w, c = w.current;
+  $("envTime").textContent = "Stand " + new Date(env.at).toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"});
+  $("wT").textContent = Math.round(c.temperature_2m) + "°";
+  $("wDesc").textContent = WMO[c.weather_code] || "–";
+  $("wFeel").textContent = "gefühlt " + Math.round(c.apparent_temperature) + "°";
+  $("wPlace").textContent = env.place || ""; $("mapPlace").textContent = env.place || "–";
+  $("wWind").textContent = Math.round(c.wind_speed_10m);
+  $("wGust").textContent = Math.round(c.wind_gusts_10m);
+  $("wHum").textContent = Math.round(c.relative_humidity_2m);
+  // Pfeil zeigt, wohin der Wind weht
+  $("wArrow").style.transform = `rotate(${c.wind_direction_10m}deg)`;
+  let rel = "aus " + dirName(c.wind_direction_10m);
+  if (heading != null && c.wind_speed_10m >= 5) {
+    const diff = Math.abs(((c.wind_direction_10m - heading) + 540) % 360 - 180);
+    rel = diff < 60 ? "Gegenwind" : diff > 120 ? "Rückenwind" : "Seitenwind";
+  }
+  $("wRel").textContent = rel;
+  $("mWind").textContent = c.wind_speed_10m < 5 ? "ruhig" : rel.replace(/^aus /, "") ;
+
+  // Stunden
+  const nowIdx = Math.max(0, w.hourly.time.findIndex(t => new Date(t) > new Date()) - 1);
+  const rain3 = w.hourly.precipitation_probability.slice(nowIdx, nowIdx + 3);
+  const rmax = Math.max(0, ...rain3.filter(x => x != null));
+  $("wRain").textContent = rmax; $("wRainBar").style.width = rmax + "%";
+  $("hours").innerHTML = [1, 2, 3, 4].map(k => { const i = nowIdx + k; if (!w.hourly.time[i]) return "";
+    return `<div>${w.hourly.time[i].slice(11, 16)}<b>${Math.round(w.hourly.temperature_2m[i])}°</b>${w.hourly.precipitation_probability[i] ?? "–"} % Regen</div>`; }).join("");
+
+  const set = new Date(w.daily.sunset[0]), now = new Date();
+  $("wSet").textContent = w.daily.sunset[0].slice(11, 16);
+  const min = Math.round((set - now) / 60000);
+  $("wSetIn").textContent = min > 0 ? `in ${Math.floor(min / 60)} h ${min % 60} min` : "Licht an!";
+  $("wUv").textContent = w.daily.uv_index_max[0] != null ? fmt(w.daily.uv_index_max[0], 0) : "–";
+
+  if (env.a && env.a.current) {
+    const q = env.a.current.european_aqi;
+    $("aqi").textContent = q ?? "–";
+    $("aqiTxt").textContent = q == null ? "" : q <= 20 ? "sehr gut" : q <= 40 ? "gut" : q <= 60 ? "mäßig" : q <= 80 ? "schlecht" : "sehr schlecht";
+    const p = env.a.current, lv = v => v == null ? 0 : v;
+    const top = [["Birke", p.birch_pollen], ["Gräser", p.grass_pollen], ["Erle", p.alder_pollen], ["Ambrosia", p.ragweed_pollen]].filter(x => lv(x[1]) > 10).sort((a, b) => b[1] - a[1]);
+    $("pollen").textContent = top.length ? top.slice(0, 2).map(x => x[0]).join(", ") : "kaum";
+  }
+  // Hinweise für die Fahrt
+  const al = [];
+  if (rmax >= 60) al.push("Regen wahrscheinlich in den nächsten 3 Stunden – Regenjacke einpacken.");
+  if (c.wind_gusts_10m >= 50) al.push("Starke Böen bis " + Math.round(c.wind_gusts_10m) + " km/h.");
+  if (c.temperature_2m <= 3) al.push("Glättegefahr möglich – vorsichtig in Kurven.");
+  if (min > 0 && min < 45) al.push("Sonnenuntergang in " + min + " min – Licht einschalten.");
+  $("envAlerts").innerHTML = al.map(t => `<div class="alert">${t}</div>`).join("");
+}
+
+// ---------- Verlauf & Einstellungen ----------
+function renderLog() {
+  const t = store.get("trips", []);
+  $("totN").textContent = t.length;
+  $("totKm").textContent = Math.round(t.reduce((s, x) => s + x.d, 0) / 1000);
+  $("totUp").textContent = t.reduce((s, x) => s + x.up, 0);
+  $("trips").innerHTML = t.length ? t.slice(0, 60).map(x => {
+    const d = new Date(x.t);
+    return `<div class="trip"><b>${fmt(x.d / 1000, 1)} km</b><b style="text-align:right">${hm(x.s)}</b>
+      <span>${d.toLocaleDateString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit"})}, ${d.toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"})}</span>
+      <span style="text-align:right">Ø ${x.s ? fmt(x.d / x.s * 3.6) : "–"} · max ${fmt(x.max)} km/h · ↑ ${x.up} m</span></div>`;
+  }).join("") : '<div class="note">Noch keine gespeicherten Fahrten.</div>';
+}
+let clearArmed = false;
+$("bClear").addEventListener("click", e => {
+  if (!clearArmed) { clearArmed = true; e.target.textContent = "Wirklich?"; setTimeout(() => { clearArmed = false; e.target.textContent = "Löschen"; }, 3000); return; }
+  store.set("trips", []); clearArmed = false; e.target.textContent = "Löschen"; renderLog();
+});
+function applyOpts() { document.documentElement.classList.toggle("day", !!opts.day); store.set("opts", opts); }
+$("optWake").checked = opts.wake; $("optDay").checked = opts.day; $("optPause").checked = opts.pause;
+$("optWake").onchange = e => { opts.wake = e.target.checked; applyOpts(); wake(e.target.checked && R.running); };
+$("optDay").onchange = e => { opts.day = e.target.checked; applyOpts(); };
+$("optPause").onchange = e => { opts.pause = e.target.checked; applyOpts(); };
+applyOpts();
+
+setInterval(() => { if (R.running) renderRide(); }, 1000);
+renderRide(); renderEnv();
+show((location.hash || "#ride").slice(1));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
